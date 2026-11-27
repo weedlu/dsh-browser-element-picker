@@ -1,3 +1,3 @@
 - insert:
     - id: browser-element-picker
-      name: '@weedlu/dsh-browser-element-picker'
+      name: 'dsh-browser-element-picker'

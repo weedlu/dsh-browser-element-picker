@@ -8,7 +8,7 @@
  * selector, attributes, outerHTML) into the owning Session's composer draft.
  */
 window.__ModuleLoader__.load({
-  id: '@weedlu/dsh-browser-element-picker',
+  id: 'dsh-browser-element-picker',
   factory() {
     const NS = 'browserElementPicker';
     const WEBVIEW_SELECTOR = 'webview[data-sidebar-browser-frame="webview"]';

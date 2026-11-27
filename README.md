@@ -1,4 +1,4 @@
-# @weedlu/dsh-browser-element-picker
+# dsh-browser-element-picker
 
 A DSH Desktop plugin: a crosshair in the built-in Browser toolbar, immediately
 right of **Open in system browser**. Pick an element in the page and the plugin
@@ -23,7 +23,7 @@ The package has no dependencies, no build step, and no install scripts.
   recipient pastes the absolute path to the `.tgz` (or a URL to it) into
   **Plugins → Add plugin**.
 - **npm**: the package is published as
-  `@weedlu/dsh-browser-element-picker`; recipients install that name through
+  `dsh-browser-element-picker`; recipients install that name through
   **Plugins → Add plugin**.
 - **Git**: push the directory to a repository and have the recipient paste the
   repository URL.

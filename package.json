@@ -1,6 +1,6 @@
 {
-  "name": "@weedlu/dsh-browser-element-picker",
-  "version": "1.0.2",
+  "name": "dsh-browser-element-picker",
+  "version": "1.0.3",
   "type": "module",
   "description": "Pick an element in the built-in browser and hand its descriptor to the agent.",
   "license": "MIT",
