@@ -4,6 +4,14 @@
   "type": "module",
   "description": "Pick an element in the built-in browser and hand its descriptor to the agent.",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/weedlu/dsh-browser-element-picker.git"
+  },
+  "homepage": "https://github.com/weedlu/dsh-browser-element-picker#readme",
+  "bugs": {
+    "url": "https://github.com/weedlu/dsh-browser-element-picker/issues"
+  },
   "keywords": [
     "dsh",
     "deepseek-harness",
