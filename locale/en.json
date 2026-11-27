@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Browser element picker",
+    "description": "Adds a crosshair to the built-in Browser toolbar, right of Open in system browser. Pick an element and insert its selector, text, HTML, and React source location into the composer so the agent can change that exact element.",
+    "detail": "docs/DETAIL.md"
+  }
+}
