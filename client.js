@@ -209,14 +209,16 @@ window.__ModuleLoader__.load({
       return PICKER_TEMPLATE.replace('__DSH_HINT__', () => JSON.stringify(String(hint || '')));
     }
 
-    function formatElement(result) {
+    function formatElement(result, instruction) {
       const page = result.page || {};
       const attrs = result.attrs || {};
       const selector = result.selector || String(result.tag || 'element');
+      const ask = String(instruction || '').trim() || '<在这里写要改成什么>';
       const lines = [];
-      lines.push('- 页面：' + (page.title || '(无标题)') + ' — ' + (page.url || ''));
-      lines.push('- 选择器：`' + selector + '`');
-      if (Object.keys(attrs).length > 0) lines.push('- 属性：' + JSON.stringify(attrs));
+      lines.push('根据下面信息，找到源码，把内容改成：' + ask);
+      lines.push('- page：' + (page.title || '(无标题)') + ' — ' + (page.url || ''));
+      lines.push('- selector：`' + selector + '`');
+      if (Object.keys(attrs).length > 0) lines.push('- property：' + JSON.stringify(attrs));
       lines.push('```html');
       lines.push(result.html || '');
       lines.push('```');
@@ -407,9 +409,8 @@ window.__ModuleLoader__.load({
               notify('info', t('status.canceled'));
               return;
             }
-            const block = formatElement(result);
             const draft = String(input.state.getSnapshot().draft || '').trim();
-            input.setDraft(draft ? draft + '\n\n' + block : block);
+            input.setDraft(formatElement(result, draft));
             try {
               input.focus();
             } catch (error) {}

@@ -13,6 +13,8 @@ instead of misplacing it.
 
 ## What gets inserted
 
+- A ready-to-edit instruction line
+  (`根据下面信息，找到源码，把内容改成：<在这里写要改成什么>`)
 - Page title and URL
 - The element's best-effort CSS selector
 - Selected attributes (`role`, `aria-label`, `data-testid`, `href`, `src`, and
@@ -25,8 +27,9 @@ instead of misplacing it.
 2. Click the crosshair in the Browser toolbar (right of **Open in system browser**).
 3. Hover to highlight, click to select, or press **Esc** to cancel. Clicking the
    crosshair again also cancels.
-4. The element block is inserted into the composer. Add what should change, then
-   send.
+4. The composer gets the instruction line followed by the page, selector,
+   attributes, and HTML. An existing draft is placed into the instruction line;
+   replace it with what should change, then send.
 
 ## Limits
 

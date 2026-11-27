@@ -2,8 +2,9 @@
 
 A DSH Desktop plugin: a crosshair in the built-in Browser toolbar, immediately
 right of **Open in system browser**. Pick an element in the page and the plugin
-inserts its page, CSS selector, attributes, and HTML into the composer, so the
-next agent message carries the exact element context.
+inserts a ready-to-edit instruction line plus the element's page, CSS selector,
+attributes, and HTML into the composer, so the next agent message carries the
+exact element context.
 
 Hover to highlight, click to pick, Esc or a second crosshair click to cancel.
 The toolbar has no public extension slot, so the control is injected next to the
