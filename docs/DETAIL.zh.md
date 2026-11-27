@@ -8,15 +8,12 @@
 按钮之后的。每个 Browser 标签都有自己的按钮；如果未来的 DSH 版本改变了
 工具栏结构，插件会停止注入，而不是把按钮放错位置。
 
-## 采集内容
+## 插入内容
 
 - 页面标题与 URL
-- 标签名、id、class，以及部分属性（`role`、`aria-label`、`data-testid`、
-  `href`、`src` 等）
-- 元素可见文本与 `outerHTML`
 - 尽量唯一的 CSS 选择器
-- 元素在视口中的位置和尺寸
-- React 开发构建下的源码位置（`文件:行`）与组件名
+- 部分属性（`role`、`aria-label`、`data-testid`、`href`、`src` 等）
+- 元素的 `outerHTML`
 
 ## 使用方式
 
@@ -29,5 +26,4 @@
 
 - 仅 Desktop：Web profile 的内置浏览器使用 iframe，无法读取页面 DOM。
 - 只在顶层页面生效；跨域或同域 iframe 内、closed shadow root 内的元素无法选取。
-- React 源码位置取决于页面构建；生产构建通常没有，压缩后的组件名也可能无意义。
 - 插件只写入草稿，不会自动发送消息。

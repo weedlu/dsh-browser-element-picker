@@ -4,8 +4,8 @@
  * The crosshair lives in the shipped Browser toolbar, immediately after the
  * "Open in system browser" action, and is injected into every Browser body.
  * Clicking it injects a hover-highlight picker into that tab's webview, waits
- * for the user to click an element, then writes a descriptor (selector, text,
- * HTML, React source location) into the owning Session's composer draft.
+ * for the user to click an element, then writes a compact descriptor (page,
+ * selector, attributes, outerHTML) into the owning Session's composer draft.
  */
 window.__ModuleLoader__.load({
   id: '@weedlu/dsh-browser-element-picker',
@@ -212,24 +212,11 @@ window.__ModuleLoader__.load({
     function formatElement(result) {
       const page = result.page || {};
       const attrs = result.attrs || {};
-      const classes = Array.isArray(result.classes) && result.classes.length ? '.' + result.classes.join('.') : '';
-      const identity = String(result.tag || 'element') + (result.id ? '#' + result.id : '') + classes;
+      const selector = result.selector || String(result.tag || 'element');
       const lines = [];
-      lines.push('【内置浏览器元素】');
       lines.push('- 页面：' + (page.title || '(无标题)') + ' — ' + (page.url || ''));
-      lines.push('- 元素：`' + identity + '`' + (result.text ? '，文本：' + JSON.stringify(result.text) : ''));
-      lines.push('- 选择器：`' + (result.selector || identity) + '`');
-      if (result.react && result.react.file) {
-        const location = result.react.file + (result.react.line ? ':' + result.react.line : '');
-        const component = result.react.component ? '（' + result.react.component + '）' : '';
-        lines.push('- 源码：`' + location + '`' + component);
-      }
+      lines.push('- 选择器：`' + selector + '`');
       if (Object.keys(attrs).length > 0) lines.push('- 属性：' + JSON.stringify(attrs));
-      if (result.rect) {
-        lines.push('- 区域：' + result.rect.x + ',' + result.rect.y + ' ' + result.rect.width + '×' + result.rect.height);
-      }
-      lines.push('- 说明：元素信息由内置浏览器选取，用于定位并修改对应页面/源码。');
-      lines.push('');
       lines.push('```html');
       lines.push(result.html || '');
       lines.push('```');

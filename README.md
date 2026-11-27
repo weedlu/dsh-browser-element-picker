@@ -2,8 +2,8 @@
 
 A DSH Desktop plugin: a crosshair in the built-in Browser toolbar, immediately
 right of **Open in system browser**. Pick an element in the page and the plugin
-inserts its selector, text, HTML, and React source location into the composer,
-so the next agent message carries the exact element context.
+inserts its page, CSS selector, attributes, and HTML into the composer, so the
+next agent message carries the exact element context.
 
 Hover to highlight, click to pick, Esc or a second crosshair click to cancel.
 The toolbar has no public extension slot, so the control is injected next to the
@@ -31,4 +31,4 @@ Requires DSH Desktop 0.2.x; the plugin injects next to the shipped Browser
 toolbar's **Open in system browser** action. After installation, refresh the
 GUI if the crosshair does not appear immediately.
 
-See [docs/DETAIL.md](docs/DETAIL.md) for captured fields and limits.
+See [docs/DETAIL.md](docs/DETAIL.md) for inserted fields and limits.

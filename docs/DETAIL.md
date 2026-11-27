@@ -11,16 +11,13 @@ shipped Browser toolbar next to that action. It follows each Browser tab; if a
 future DSH release changes the toolbar, the plugin stops injecting the control
 instead of misplacing it.
 
-## What gets captured
+## What gets inserted
 
 - Page title and URL
-- Tag, id, classes, and selected attributes (`role`, `aria-label`,
-  `data-testid`, `href`, `src`, and similar)
-- Visible text and the element's `outerHTML`
-- A best-effort CSS selector for the element
-- Its viewport rectangle
-- A React source location (`file:line` and component name) when the page is
-  running a development build that exposes `_debugSource`
+- The element's best-effort CSS selector
+- Selected attributes (`role`, `aria-label`, `data-testid`, `href`, `src`, and
+  similar)
+- The element's `outerHTML`
 
 ## Workflow
 
@@ -37,6 +34,4 @@ instead of misplacing it.
   does not expose the page DOM.
 - The picker runs in the top frame. Elements inside cross-origin or same-origin
   iframes, and closed shadow roots, are not selectable.
-- React source locations depend on the page's build. Production builds usually
-  omit them, and minified component names are not useful.
 - The plugin writes a draft; it does not send the message automatically.

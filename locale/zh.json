@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "内置浏览器元素选取",
-    "description": "在内置浏览器工具栏（“在系统浏览器中打开”右侧）加一个十字准星。点选页面元素后，把选择器、文本、HTML 和 React 源码位置填入输入框，让 Agent 精确修改这个元素。",
+    "description": "在 Desktop 内置浏览器工具栏（“在系统浏览器中打开”右侧）加一个十字准星。点选页面元素后，把页面、CSS 选择器、属性和 HTML 填入输入框，让 Agent 精确修改这个元素。",
     "detail": "docs/DETAIL.zh.md"
   }
 }
