@@ -400,15 +400,21 @@ window.__ModuleLoader__.load({
     /**
      * Selected draft text and its HTML for an ordinary text selection. The chip
      * label never joins the selection (`user-select: none`), so each covered
-     * chip is re-expanded from the copy stamp it carries.
-     * @returns undefined when the selection covers no stamped reference chip.
+     * chip is expanded to the snippet the caller resolved for it, in selection
+     * order.
+     * @param range - the selected DOM range.
+     * @param snippets - expansion per covered chip, in selection order.
+     * @returns undefined when no covered chip could be expanded.
      */
-    function selectionContent(range) {
+    function selectionContent(range, snippets) {
       const fragment = range.cloneContents();
       const cloned = Array.prototype.slice.call(fragment.querySelectorAll('[data-composer-chip]'));
       if (cloned.length === 0) return undefined;
-      const snippets = cloned.map((clone) => clone.getAttribute(COPY_ATTR) || '');
-      if (!snippets.some((snippet) => snippet !== '')) return undefined;
+      const resolved = cloned.map((clone, index) => {
+        const provided = snippets[index];
+        return provided !== undefined && provided !== '' ? provided : '';
+      });
+      if (!resolved.some((snippet) => snippet !== '')) return undefined;
       const text = [];
       const html = [];
       const walk = (node) => {
@@ -427,7 +433,7 @@ window.__ModuleLoader__.load({
         }
         const chipIndex = cloned.indexOf(node);
         if (chipIndex >= 0) {
-          const snippet = snippets[chipIndex] !== '' ? snippets[chipIndex] : chipTextKey(node.textContent);
+          const snippet = resolved[chipIndex] !== '' ? resolved[chipIndex] : chipTextKey(node.textContent);
           text.push(snippet);
           html.push(snippet);
           return;
@@ -641,6 +647,65 @@ window.__ModuleLoader__.load({
           return element.closest('[data-composer-input]');
         };
 
+        /** Focus's composer, falling back to the selection's composer for copy. */
+        const activeComposerRoot = () => {
+          const focused = focusedRoot();
+          if (focused !== null) return focused;
+          const selection = window.getSelection();
+          const anchor = selection === null ? null : selection.anchorNode;
+          const element = anchor === null ? null : (anchor.nodeType === 1 ? anchor : anchor.parentElement);
+          if (element === null || typeof element.closest !== 'function') return null;
+          return element.closest('[data-composer-input]');
+        };
+
+        /** Write a prepared selection through the clipboard, bypassing default copy. */
+        const writeSelectionClipboard = (content) => {
+          const handler = (copyEvent) => {
+            copyEvent.preventDefault();
+            // The editor's own copy listener must not rewrite our payload.
+            copyEvent.stopPropagation();
+            if (!copyEvent.clipboardData) return;
+            copyEvent.clipboardData.setData('text/plain', content.text);
+            copyEvent.clipboardData.setData('text/html', content.html);
+          };
+          document.addEventListener('copy', handler, true);
+          try {
+            return document.execCommand('copy');
+          } catch (error) {
+            return false;
+          } finally {
+            document.removeEventListener('copy', handler, true);
+          }
+        };
+
+        /** Build one text selection's expanded text; undefined without a chip. */
+        const selectionCopyContent = () => {
+          const root = activeComposerRoot();
+          if (root === null) return undefined;
+          const live = composerInput();
+          if (!live) return undefined;
+          const selection = window.getSelection();
+          if (selection === null || selection.isCollapsed || selection.rangeCount === 0) return undefined;
+          const range = selection.getRangeAt(0);
+          const occurrences = live.input.state.getSnapshot().occurrences || [];
+          const chips = chipElements(root);
+          const aligned = chips.length === occurrences.length;
+          if (aligned) stampChips(chips, occurrences);
+          const snippets = [];
+          for (let index = 0; index < chips.length; index += 1) {
+            if (!range.intersectsNode(chips[index])) continue;
+            const stamped = chips[index].getAttribute(COPY_ATTR) || '';
+            const occurrence = aligned ? occurrences[index] : undefined;
+            const fromState = occurrence === undefined
+              ? ''
+              : (typeof occurrence.ref === 'string' && occurrence.ref.startsWith(PICK_PREFIX)
+                ? chipSnippet(occurrence)
+                : String(occurrence.clipboardText || occurrence.label || ''));
+            snippets.push(stamped !== '' ? stamped : fromState);
+          }
+          return selectionContent(range, snippets);
+        };
+
         /** Highlight exactly these chip elements; everything else loses the mark. */
         const paint = (elements) => {
           const next = new Set(elements);
@@ -765,10 +830,24 @@ window.__ModuleLoader__.load({
           scheduleRefresh();
         };
 
+        /**
+         * Ctrl/Cmd+C over a text selection writes the clipboard ourselves: the
+         * browser's default copy drops the chip body and cannot be trusted to
+         * run the copy event handler on every platform.
+         */
+        const onComposerKeyDown = (event) => {
+          if (event.key !== 'c' && event.key !== 'C') return;
+          if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+          const content = selectionCopyContent();
+          if (content === undefined) return;
+          if (!writeSelectionClipboard(content)) return;
+          event.preventDefault();
+        };
+
         const onChipCopy = (event) => {
           const data = event.clipboardData;
           if (!data) return;
-          const root = focusedRoot();
+          const root = activeComposerRoot();
           if (root === null) return;
           const live = composerInput();
           if (!live) return;
@@ -779,10 +858,12 @@ window.__ModuleLoader__.load({
           if (!selection.isCollapsed) {
             // A text selection (drag / Ctrl+A) copies as its HTML fragment
             // everywhere, including another composer: no chip payload rides it.
-            if (chips.length === occurrences.length) stampChips(chips, occurrences);
-            const content = selectionContent(selection.getRangeAt(0));
+            const content = selectionCopyContent();
             if (content === undefined) return;
             event.preventDefault();
+            // The editor's own copy listener runs on the target and would
+            // rewrite the payload with the chip labels; keep the event here.
+            event.stopPropagation();
             data.setData('text/plain', content.text);
             data.setData('text/html', content.html);
             return;
@@ -797,6 +878,7 @@ window.__ModuleLoader__.load({
           if (typeof occurrence.ref !== 'string' || !occurrence.ref.startsWith(PICK_PREFIX)) return;
           const snippet = chipSnippet(occurrence);
           event.preventDefault();
+          event.stopPropagation();
           data.setData('text/plain', snippet);
           data.setData('text/html', snippet);
           data.setData(CLIP_MIME, JSON.stringify(chipClipPayload([occurrence])));
@@ -848,6 +930,7 @@ window.__ModuleLoader__.load({
           document.addEventListener('copy', onChipCopy, true);
           document.addEventListener('paste', onChipPaste, true);
           document.addEventListener('click', onComposerClick, true);
+          document.addEventListener('keydown', onComposerKeyDown, true);
           document.addEventListener('keyup', onComposerKeyUp, true);
           document.addEventListener('selectionchange', onSelectionChange, true);
           document.addEventListener('mouseup', onComposerMouseUp, true);
@@ -856,6 +939,7 @@ window.__ModuleLoader__.load({
             document.removeEventListener('copy', onChipCopy, true);
             document.removeEventListener('paste', onChipPaste, true);
             document.removeEventListener('click', onComposerClick, true);
+            document.removeEventListener('keydown', onComposerKeyDown, true);
             document.removeEventListener('keyup', onComposerKeyUp, true);
             document.removeEventListener('selectionchange', onSelectionChange, true);
             document.removeEventListener('mouseup', onComposerMouseUp, true);
