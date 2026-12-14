@@ -380,6 +380,81 @@ window.__ModuleLoader__.load({
       return items;
     }
 
+    /** The picked element's own HTML, or the chip's text for a foreign reference. */
+    function chipSnippet(occurrence) {
+      const ref = typeof occurrence.ref === 'string' ? occurrence.ref : '';
+      const match = /```html\n([\s\S]*?)\n```/.exec(ref);
+      if (match) return match[1];
+      return String(occurrence.clipboardText || occurrence.label || '');
+    }
+
+    /** Escape text for one text/html clipboard fragment. */
+    function escapeHtmlText(value) {
+      return String(value).replace(/[&<>"]/g, (char) => (
+        { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]
+      ));
+    }
+
+    /**
+     * Selected draft text and HTML for an ordinary text selection. The chip
+     * label never joins the selection (`user-select: none`), so each chip the
+     * range covers is re-expanded to its element's HTML snippet in place.
+     * @returns undefined when the range covers no reference chip at all.
+     */
+    function selectionContent(range, root, snapshot) {
+      const occurrences = snapshot.occurrences || [];
+      const chips = chipElements(root);
+      if (chips.length !== occurrences.length) return undefined;
+      const inRange = [];
+      for (let index = 0; index < chips.length; index += 1) {
+        if (range.intersectsNode(chips[index])) inRange.push(occurrences[index]);
+      }
+      if (inRange.length === 0) return undefined;
+      const fragment = range.cloneContents();
+      const cloned = Array.prototype.slice.call(fragment.querySelectorAll('[data-composer-chip]'));
+      if (cloned.length !== inRange.length) return undefined;
+      const snippets = inRange.map(chipSnippet);
+      const text = [];
+      const html = [];
+      const walk = (node) => {
+        if (node.nodeType === 3) {
+          if (node.nodeValue) {
+            text.push(node.nodeValue);
+            html.push(escapeHtmlText(node.nodeValue));
+          }
+          return;
+        }
+        if (node.nodeType !== 1) {
+          if (node.nodeType === 11) {
+            for (const child of Array.prototype.slice.call(node.childNodes)) walk(child);
+          }
+          return;
+        }
+        const chipIndex = cloned.indexOf(node);
+        if (chipIndex >= 0) {
+          text.push(snippets[chipIndex]);
+          html.push(snippets[chipIndex]);
+          return;
+        }
+        if (node.tagName === 'BR') {
+          text.push('\n');
+          html.push('<br>');
+          return;
+        }
+        const block = /^(P|DIV|LI|UL|OL|H[1-6]|BLOCKQUOTE|PRE)$/.test(node.tagName);
+        for (const child of Array.prototype.slice.call(node.childNodes)) walk(child);
+        if (block) {
+          text.push('\n');
+          html.push('<br>');
+        }
+      };
+      walk(fragment);
+      return {
+        text: text.join('').replace(/\n+$/, ''),
+        html: html.join('').replace(/(<br>)+$/, ''),
+      };
+    }
+
     /** The mounted composer editor around a node, or the only one on screen. */
     function composerRootFor(node) {
       const roots = Array.prototype.slice.call(document.querySelectorAll('[data-composer-input]'));
@@ -734,6 +809,24 @@ window.__ModuleLoader__.load({
           if (element === null || !element.closest('[data-composer-input]')) return;
           const live = composerInput();
           if (!live) return;
+          const selection = window.getSelection();
+          const root = composerRootFor(selection === null ? undefined : selection.anchorNode);
+          const range = selection !== null && !selection.isCollapsed && selection.rangeCount > 0
+            && root !== null && root.contains(selection.anchorNode)
+            ? selection.getRangeAt(0)
+            : null;
+          if (range !== null) {
+            const content = selectionContent(range, root, live.input.state.getSnapshot());
+            if (content === undefined) {
+              // An ordinary text selection with no reference chip: native copy.
+              clearChipSelection();
+              return;
+            }
+            event.preventDefault();
+            data.setData('text/plain', content.text);
+            data.setData('text/html', content.html);
+            return;
+          }
           let chips = selectedChips();
           if (chips.length === 0) {
             const occurrence = selectedElementChip(live.input, live.entry.inputActions);
@@ -744,6 +837,7 @@ window.__ModuleLoader__.load({
           // In the composer the private entry keeps the chip; every other app
           // reads text/plain, which therefore carries the full descriptor.
           data.setData('text/plain', chips.map((chip) => chip.ref).join('\n\n'));
+          data.setData('text/html', chips.map(chipSnippet).join('\n'));
           data.setData(CLIP_MIME, JSON.stringify(chipClipPayload(chips)));
         };
 

@@ -39,22 +39,25 @@ untouched, and the change request is written after the chip.
 ## Copy and paste
 
 Click an element chip to select it — it highlights — and click it again to
-deselect. **Ctrl+A** in the composer selects the whole draft and every element
-chip with it. **Ctrl+C** copies the selected chips: a single chip travels as its
-descriptor in the private clipboard entry, several chips travel together, and
-the plain-text projection carries the full descriptor(s) as well — so pasting
-into another application (Notepad, a chat, an editor) keeps the page content,
-while pasting into the composer still yields chips. **Ctrl+V** in the composer
-inserts the copied chips at the caret, in this or another Session, so a
-descriptor can be reused without picking the element again.
+deselect. **Ctrl+C** with a selected chip copies the chip: the private clipboard
+entry keeps the descriptor for the composer, while `text/plain` carries the full
+descriptor and `text/html` the element's own HTML snippet, so pasting into
+another application (Notepad, a chat, an editor) keeps the page content.
+**Ctrl+V** in the composer inserts the copied chips at the caret, in this or
+another Session, so a descriptor can be reused without picking the element again.
+
+A normal text selection behaves like a text selection even when it covers chips:
+**Ctrl+A** selects the whole draft, and **Ctrl+C** then copies the selected text
+with each chip re-expanded to its element's HTML snippet — into `text/plain` and
+`text/html` — instead of chip data, so pasting it anywhere (including the
+composer) yields the snippet, not a chip. The chips the range covers are
+highlighted by Ctrl+A for that selection; clicking into the text clears the chip
+state.
 
 The chip body is `user-select: none`, so its label never joins a text selection
-and the chip state is what decides the copy. Clicking into the text clears the
-chip state, and the ordinary text copy keeps working there. Ambiguous selections
-that include no selected chip keep the normal text copy.
-
-A chip pasted into another application is plain text, and **Ctrl+X** keeps the
-native behavior: the chip is removed and only the plain projection is copied.
+and the chip state versus the text selection decides which form the copy takes.
+**Ctrl+X** keeps the native behavior: the chip is removed and only the plain
+projection is copied.
 
 ## Limits
 
