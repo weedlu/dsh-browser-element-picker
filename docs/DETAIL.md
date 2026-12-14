@@ -40,10 +40,13 @@ untouched, and the change request is written after the chip.
 
 Selecting the chip and pressing **Ctrl+C** copies the chip itself: the private
 clipboard entry carries the descriptor, and the plain-text projection stays the
-chip's label. **Ctrl+V** in the composer inserts one new chip with the same
-payload at the caret, in this or another Session, so a descriptor can be reused
-without picking the element again. Ambiguous selections (several chips, or a
-selection mixing text and a chip) keep the normal text copy.
+chip's label. The chip body is `user-select: none`, so its label never joins a
+text selection — copy it either by dragging a selection **across** the chip, or
+by clicking the chip (the caret lands beside it) and pressing **Ctrl+C**.
+**Ctrl+V** in the composer inserts one new chip with the same payload at the
+caret, in this or another Session, so a descriptor can be reused without picking
+the element again. Anything ambiguous (several chips, or a selection that misses
+every chip) keeps the normal text copy.
 
 A chip pasted into another application is plain text, and **Ctrl+X** keeps the
 native behavior: the chip is removed and only the plain projection is copied.
