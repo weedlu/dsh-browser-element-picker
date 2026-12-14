@@ -1,6 +1,6 @@
 {
   "name": "dsh-browser-element-picker",
-  "version": "1.4.4",
+  "version": "1.5.0",
   "type": "module",
   "description": "Pick an element in the built-in browser and hand its descriptor to the agent.",
   "license": "MIT",

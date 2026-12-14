@@ -10,9 +10,9 @@ Hover to highlight, click to pick, Esc or a second crosshair click to cancel.
 In the composer the highlight follows the caret and the selection: a caret
 beside a chip highlights it, a drag highlights every chip it covers, Ctrl+A
 highlights every chip, and clicking blank space or leaving the composer clears
-it. Ctrl+C copies the covered chips plus the text with each chip expanded to its
-element's HTML snippet: pasting into a composer pastes the chips, and pasting
-anywhere else keeps the snippet.
+it. Ctrl+C copies the selection in both forms: pasting into a composer restores
+the text and the chips where they were, and pasting anywhere else keeps the text
+with each chip expanded to its element's HTML snippet.
 The toolbar has no public extension slot, so the control is injected next to the
 shipped external-open action; it follows every Browser tab.
 

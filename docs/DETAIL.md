@@ -49,12 +49,13 @@ chip state:
   blank space or ordinary text clears it.
 - Losing the composer's focus clears the highlight.
 
-**Ctrl+C** puts two things on the clipboard at once: the element chips the
-selection covers (in draft order) and the text — the selected text with each
-covered chip expanded to its element's HTML snippet, in `text/plain` and
-`text/html`. Pasting back into a composer, in this or another Session, inserts
-the chips; pasting anywhere else keeps the HTML snippet. **Ctrl+X** keeps the
-native behavior: the chip is removed and only the plain projection is copied.
+**Ctrl+C** puts two things on the clipboard at once: the insertable selection —
+the draft text and the covered element chips at their positions — and the text
+with each covered chip expanded to its element's HTML snippet, in `text/plain`
+and `text/html`. Pasting back into a composer, in this or another Session,
+restores the text and the chips where they were; pasting anywhere else keeps the
+text and the HTML snippets. **Ctrl+X** keeps the native behavior: the chip is
+removed and only the plain projection is copied.
 
 The chip body is `user-select: none`, so its label never joins a text selection;
 the highlighted chip state carries the selection instead.

@@ -365,21 +365,57 @@ window.__ModuleLoader__.load({
       return items.length === 1 ? items[0] : { v: 2, chips: items };
     }
 
-    /** Element chips from one parsed clipboard payload (v1 object or v2 array). */
-    function chipClipItems(parsed) {
+    /** Insertable sequence (text and chip parts) from a parsed clipboard payload. */
+    function chipClipSequence(parsed) {
       if (!parsed || typeof parsed !== 'object') return [];
+      const sequence = [];
+      if (Array.isArray(parsed.parts)) {
+        for (const part of parsed.parts) {
+          if (!part || typeof part !== 'object') continue;
+          if (part.kind === 'chip' && typeof part.ref === 'string' && part.ref.startsWith(PICK_PREFIX)) {
+            const label = typeof part.label === 'string' ? part.label : '';
+            sequence.push({
+              kind: 'chip',
+              ref: part.ref,
+              label,
+              clipboardText: typeof part.clipboardText === 'string' && part.clipboardText !== '' ? part.clipboardText : label,
+            });
+            continue;
+          }
+          if (part.kind === 'text' && typeof part.text === 'string' && part.text !== '') {
+            sequence.push({ kind: 'text', text: part.text });
+          }
+        }
+        return sequence;
+      }
       const list = Array.isArray(parsed.chips) ? parsed.chips : [parsed];
-      const items = [];
       for (const entry of list) {
         if (!entry || typeof entry !== 'object') continue;
         if (typeof entry.ref !== 'string' || !entry.ref.startsWith(PICK_PREFIX)) continue;
         const label = typeof entry.label === 'string' ? entry.label : '';
-        const clipboardText = typeof entry.clipboardText === 'string' && entry.clipboardText !== ''
-          ? entry.clipboardText
-          : label;
-        items.push({ ref: entry.ref, label, clipboardText });
+        sequence.push({
+          kind: 'chip',
+          ref: entry.ref,
+          label,
+          clipboardText: typeof entry.clipboardText === 'string' && entry.clipboardText !== '' ? entry.clipboardText : label,
+        });
       }
-      return items;
+      return sequence;
+    }
+
+    /** Everything copying one chip needs: its HTML and, for our chips, its entry. */
+    function chipCopyEntry(occurrence) {
+      const clipboardText = String(occurrence.clipboardText || occurrence.label || '');
+      if (typeof occurrence.ref === 'string' && occurrence.ref.startsWith(PICK_PREFIX)) {
+        return {
+          chip: true,
+          html: chipSnippet(occurrence),
+          ref: occurrence.ref,
+          label: String(occurrence.label || ''),
+          clipboardText,
+        };
+      }
+      return { chip: false, html: clipboardText, text: clipboardText };
     }
 
     /** The picked element's own HTML, or the chip's text for a foreign reference. */
@@ -398,31 +434,58 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * Selected draft text and its HTML for an ordinary text selection. The chip
+     * Selected draft content: the text with each chip expanded, its HTML, and
+     * the insertable parts (text and chip parts in selection order). The chip
      * label never joins the selection (`user-select: none`), so each covered
-     * chip is expanded to the snippet the caller resolved for it, in selection
-     * order.
-     * @param range - the selected DOM range.
-     * @param snippets - expansion per covered chip, in selection order.
-     * @returns undefined when no covered chip could be expanded.
+     * chip is expanded from the copy stamp it carries.
+     * @returns undefined when the selection covers no reference chip at all.
      */
-    function selectionContent(range, snippets) {
+    function selectionContent(range) {
       const fragment = range.cloneContents();
       const cloned = Array.prototype.slice.call(fragment.querySelectorAll('[data-composer-chip]'));
       if (cloned.length === 0) return undefined;
-      const resolved = cloned.map((clone, index) => {
-        const provided = snippets[index];
-        return provided !== undefined && provided !== '' ? provided : '';
+      const entries = cloned.map((clone) => {
+        const raw = clone.getAttribute(COPY_ATTR);
+        if (raw) {
+          try {
+            const parsed = JSON.parse(raw);
+            if (parsed && typeof parsed === 'object') return parsed;
+          } catch (error) {}
+        }
+        const label = clone.textContent || '';
+        return { chip: false, html: label, text: label };
       });
-      if (!resolved.some((snippet) => snippet !== '')) return undefined;
+      const parts = [];
       const text = [];
       const html = [];
+      const pushText = (value) => {
+        if (value === '') return;
+        const last = parts[parts.length - 1];
+        if (last !== undefined && last.kind === 'text') last.text += value;
+        else parts.push({ kind: 'text', text: value });
+        text.push(value);
+        html.push(escapeHtmlText(value).replace(/\n/g, '<br>'));
+      };
+      const pushChip = (entry) => {
+        if (entry.chip === true && typeof entry.ref === 'string') {
+          parts.push({
+            kind: 'chip',
+            ref: entry.ref,
+            label: typeof entry.label === 'string' ? entry.label : '',
+            clipboardText: typeof entry.clipboardText === 'string' ? entry.clipboardText : '',
+          });
+          const rendered = typeof entry.html === 'string' && entry.html !== ''
+            ? entry.html
+            : (entry.clipboardText || entry.label || '');
+          text.push(rendered);
+          html.push(rendered);
+          return;
+        }
+        pushText(typeof entry.text === 'string' ? entry.text : (typeof entry.html === 'string' ? entry.html : ''));
+      };
       const walk = (node) => {
         if (node.nodeType === 3) {
-          if (node.nodeValue) {
-            text.push(node.nodeValue);
-            html.push(escapeHtmlText(node.nodeValue));
-          }
+          pushText(node.nodeValue || '');
           return;
         }
         if (node.nodeType !== 1) {
@@ -433,27 +496,22 @@ window.__ModuleLoader__.load({
         }
         const chipIndex = cloned.indexOf(node);
         if (chipIndex >= 0) {
-          const snippet = resolved[chipIndex] !== '' ? resolved[chipIndex] : chipTextKey(node.textContent);
-          text.push(snippet);
-          html.push(snippet);
+          pushChip(entries[chipIndex]);
           return;
         }
         if (node.tagName === 'BR') {
-          text.push('\n');
-          html.push('<br>');
+          pushText('\n');
           return;
         }
         const block = /^(P|DIV|LI|UL|OL|H[1-6]|BLOCKQUOTE|PRE)$/.test(node.tagName);
         for (const child of Array.prototype.slice.call(node.childNodes)) walk(child);
-        if (block) {
-          text.push('\n');
-          html.push('<br>');
-        }
+        if (block) pushText('\n');
       };
       walk(fragment);
       return {
         text: text.join('').replace(/\n+$/, ''),
         html: html.join('').replace(/(<br>)+$/, ''),
+        parts,
       };
     }
 
@@ -667,8 +725,8 @@ window.__ModuleLoader__.load({
             if (!copyEvent.clipboardData) return;
             copyEvent.clipboardData.setData('text/plain', payload.text);
             copyEvent.clipboardData.setData('text/html', payload.html);
-            if (payload.chips.length > 0) {
-              copyEvent.clipboardData.setData(CLIP_MIME, JSON.stringify(chipClipPayload(payload.chips)));
+            if (payload.parts.some((part) => part.kind === 'chip')) {
+              copyEvent.clipboardData.setData(CLIP_MIME, JSON.stringify({ v: 3, parts: payload.parts }));
             }
           };
           document.addEventListener('copy', handler, true);
@@ -683,8 +741,9 @@ window.__ModuleLoader__.load({
 
         /**
          * One text selection's clipboard payload: the expanded text and HTML for
-         * every target, plus the covered element chips for the composer's own
-         * paste. Undefined when the selection covers no element chip.
+         * every target, plus the insertable parts (text and chips) for the
+         * composer's own paste. Undefined when the selection covers no element
+         * chip.
          */
         const selectionCopyPayload = () => {
           const root = activeComposerRoot();
@@ -693,31 +752,10 @@ window.__ModuleLoader__.load({
           if (!live) return undefined;
           const selection = window.getSelection();
           if (selection === null || selection.isCollapsed || selection.rangeCount === 0) return undefined;
-          const range = selection.getRangeAt(0);
           const occurrences = live.input.state.getSnapshot().occurrences || [];
           const chips = chipElements(root);
-          const aligned = chips.length === occurrences.length;
-          if (aligned) stampChips(chips, occurrences);
-          const snippets = [];
-          const covered = [];
-          for (let index = 0; index < chips.length; index += 1) {
-            if (!range.intersectsNode(chips[index])) continue;
-            const stamped = chips[index].getAttribute(COPY_ATTR) || '';
-            const occurrence = aligned ? occurrences[index] : undefined;
-            const fromState = occurrence === undefined
-              ? ''
-              : (typeof occurrence.ref === 'string' && occurrence.ref.startsWith(PICK_PREFIX)
-                ? chipSnippet(occurrence)
-                : String(occurrence.clipboardText || occurrence.label || ''));
-            snippets.push(stamped !== '' ? stamped : fromState);
-            if (occurrence !== undefined
-              && typeof occurrence.ref === 'string' && occurrence.ref.startsWith(PICK_PREFIX)) {
-              covered.push(occurrence);
-            }
-          }
-          const content = selectionContent(range, snippets);
-          if (content === undefined) return undefined;
-          return { text: content.text, html: content.html, chips: covered };
+          if (chips.length === occurrences.length) stampChips(chips, occurrences);
+          return selectionContent(selection.getRangeAt(0));
         };
 
         /** Highlight exactly these chip elements; everything else loses the mark. */
@@ -732,19 +770,17 @@ window.__ModuleLoader__.load({
         };
 
         /**
-         * Stamp every chip with what a copy should expand it to: the picked
-         * element's own HTML for our chips, the clipboard text for other
-         * references. The stamp survives cloneContents, so copying a text
-         * selection never depends on the live occurrence list.
+         * Stamp every chip with everything a copy of it needs: the picked
+         * element's own HTML plus, for our chips, the insertable entry. The
+         * stamp survives cloneContents, so copying a text selection never
+         * depends on the live occurrence list.
          */
         const stampChips = (chips, occurrences) => {
           for (let index = 0; index < chips.length; index += 1) {
             const occurrence = occurrences[index];
             if (occurrence === undefined) continue;
-            const snippet = typeof occurrence.ref === 'string' && occurrence.ref.startsWith(PICK_PREFIX)
-              ? chipSnippet(occurrence)
-              : String(occurrence.clipboardText || occurrence.label || '');
-            if (chips[index].getAttribute(COPY_ATTR) !== snippet) chips[index].setAttribute(COPY_ATTR, snippet);
+            const serialized = JSON.stringify(chipCopyEntry(occurrence));
+            if (chips[index].getAttribute(COPY_ATTR) !== serialized) chips[index].setAttribute(COPY_ATTR, serialized);
           }
         };
 
@@ -880,8 +916,8 @@ window.__ModuleLoader__.load({
             event.stopPropagation();
             data.setData('text/plain', payload.text);
             data.setData('text/html', payload.html);
-            if (payload.chips.length > 0) {
-              data.setData(CLIP_MIME, JSON.stringify(chipClipPayload(payload.chips)));
+            if (payload.parts.some((part) => part.kind === 'chip')) {
+              data.setData(CLIP_MIME, JSON.stringify({ v: 3, parts: payload.parts }));
             }
             return;
           }
@@ -919,24 +955,33 @@ window.__ModuleLoader__.load({
           } catch (error) {
             return;
           }
-          const items = chipClipItems(parsed);
-          if (items.length === 0) return;
+          const sequence = chipClipSequence(parsed);
+          if (sequence.length === 0) return;
           let span = live.entry.inputActions.captureInsertion();
           if (!span) return;
           event.preventDefault();
           event.stopPropagation();
-          let placed = 0;
-          for (const item of items) {
+          let placedChip = false;
+          for (const part of sequence) {
             const before = span.draftRev;
-            const inserted = live.input.insertReference(
-              { source: CHIP_SOURCE, ref: item.ref, label: item.label, clipboardText: item.clipboardText },
-              span,
-            );
-            if (!inserted) {
-              if (placed === 0) live.entry.inputActions.insertText(item.clipboardText || item.label, span);
+            let applied;
+            if (part.kind === 'chip') {
+              applied = live.input.insertReference(
+                { source: CHIP_SOURCE, ref: part.ref, label: part.label, clipboardText: part.clipboardText },
+                span,
+              );
+              if (applied) placedChip = true;
+            } else {
+              applied = live.entry.inputActions.insertText(part.text, span);
+            }
+            if (!applied) {
+              // A refused chip still leaves its text in the draft; text parts
+              // simply stop here so nothing is duplicated.
+              if (part.kind === 'chip' && !placedChip) {
+                live.entry.inputActions.insertText(part.clipboardText || part.label, span);
+              }
               break;
             }
-            placed += 1;
             const next = live.entry.inputActions.captureInsertion();
             span = next !== undefined && next.draftRev !== before ? next : undefined;
             if (span === undefined) break;
