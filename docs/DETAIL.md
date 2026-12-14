@@ -49,15 +49,12 @@ chip state:
   blank space or ordinary text clears it.
 - Losing the composer's focus clears the highlight.
 
-**Ctrl+C** copies the selection in one of two forms. With a **click-selected
-chip** it copies the chip itself: the private clipboard entry re-creates the
-chip when pasted back into the composer (any Session), while `text/html` and
-`text/plain` carry the element's HTML snippet for other applications. With a
-**text selection** (drag or Ctrl+A) it copies text: the covered chips expand to
-their element HTML snippets in both `text/plain` and `text/html`, and no chip
-entry is written — so pasting it anywhere, including the composer, yields the
-snippet rather than a chip. **Ctrl+X** keeps the native behavior: the chip is
-removed and only the plain projection is copied.
+**Ctrl+C** puts two things on the clipboard at once: the element chips the
+selection covers (in draft order) and the text — the selected text with each
+covered chip expanded to its element's HTML snippet, in `text/plain` and
+`text/html`. Pasting back into a composer, in this or another Session, inserts
+the chips; pasting anywhere else keeps the HTML snippet. **Ctrl+X** keeps the
+native behavior: the chip is removed and only the plain projection is copied.
 
 The chip body is `user-select: none`, so its label never joins a text selection;
 the highlighted chip state carries the selection instead.

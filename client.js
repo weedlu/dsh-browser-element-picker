@@ -659,14 +659,17 @@ window.__ModuleLoader__.load({
         };
 
         /** Write a prepared selection through the clipboard, bypassing default copy. */
-        const writeSelectionClipboard = (content) => {
+        const writeSelectionClipboard = (payload) => {
           const handler = (copyEvent) => {
             copyEvent.preventDefault();
             // The editor's own copy listener must not rewrite our payload.
             copyEvent.stopPropagation();
             if (!copyEvent.clipboardData) return;
-            copyEvent.clipboardData.setData('text/plain', content.text);
-            copyEvent.clipboardData.setData('text/html', content.html);
+            copyEvent.clipboardData.setData('text/plain', payload.text);
+            copyEvent.clipboardData.setData('text/html', payload.html);
+            if (payload.chips.length > 0) {
+              copyEvent.clipboardData.setData(CLIP_MIME, JSON.stringify(chipClipPayload(payload.chips)));
+            }
           };
           document.addEventListener('copy', handler, true);
           try {
@@ -678,8 +681,12 @@ window.__ModuleLoader__.load({
           }
         };
 
-        /** Build one text selection's expanded text; undefined without a chip. */
-        const selectionCopyContent = () => {
+        /**
+         * One text selection's clipboard payload: the expanded text and HTML for
+         * every target, plus the covered element chips for the composer's own
+         * paste. Undefined when the selection covers no element chip.
+         */
+        const selectionCopyPayload = () => {
           const root = activeComposerRoot();
           if (root === null) return undefined;
           const live = composerInput();
@@ -692,6 +699,7 @@ window.__ModuleLoader__.load({
           const aligned = chips.length === occurrences.length;
           if (aligned) stampChips(chips, occurrences);
           const snippets = [];
+          const covered = [];
           for (let index = 0; index < chips.length; index += 1) {
             if (!range.intersectsNode(chips[index])) continue;
             const stamped = chips[index].getAttribute(COPY_ATTR) || '';
@@ -702,8 +710,14 @@ window.__ModuleLoader__.load({
                 ? chipSnippet(occurrence)
                 : String(occurrence.clipboardText || occurrence.label || ''));
             snippets.push(stamped !== '' ? stamped : fromState);
+            if (occurrence !== undefined
+              && typeof occurrence.ref === 'string' && occurrence.ref.startsWith(PICK_PREFIX)) {
+              covered.push(occurrence);
+            }
           }
-          return selectionContent(range, snippets);
+          const content = selectionContent(range, snippets);
+          if (content === undefined) return undefined;
+          return { text: content.text, html: content.html, chips: covered };
         };
 
         /** Highlight exactly these chip elements; everything else loses the mark. */
@@ -838,9 +852,9 @@ window.__ModuleLoader__.load({
         const onComposerKeyDown = (event) => {
           if (event.key !== 'c' && event.key !== 'C') return;
           if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
-          const content = selectionCopyContent();
-          if (content === undefined) return;
-          if (!writeSelectionClipboard(content)) return;
+          const payload = selectionCopyPayload();
+          if (payload === undefined) return;
+          if (!writeSelectionClipboard(payload)) return;
           event.preventDefault();
         };
 
@@ -856,16 +870,19 @@ window.__ModuleLoader__.load({
           const occurrences = live.input.state.getSnapshot().occurrences || [];
           const chips = chipElements(root);
           if (!selection.isCollapsed) {
-            // A text selection (drag / Ctrl+A) copies as its HTML fragment
-            // everywhere, including another composer: no chip payload rides it.
-            const content = selectionCopyContent();
-            if (content === undefined) return;
+            // A text selection copies its expanded text and HTML for every
+            // target, plus the covered chips for the composer's own paste.
+            const payload = selectionCopyPayload();
+            if (payload === undefined) return;
             event.preventDefault();
             // The editor's own copy listener runs on the target and would
             // rewrite the payload with the chip labels; keep the event here.
             event.stopPropagation();
-            data.setData('text/plain', content.text);
-            data.setData('text/html', content.html);
+            data.setData('text/plain', payload.text);
+            data.setData('text/html', payload.html);
+            if (payload.chips.length > 0) {
+              data.setData(CLIP_MIME, JSON.stringify(chipClipPayload(payload.chips)));
+            }
             return;
           }
           if (chips.length !== occurrences.length) return;
