@@ -7,13 +7,12 @@ element's page, CSS selector, attributes, and HTML, so the agent gets the exact
 element context while the draft stays a single short chip.
 
 Hover to highlight, click to pick, Esc or a second crosshair click to cancel.
-In the composer, click an element chip to select and highlight it — click
-selection is exclusive, and clicking the same chip again clears it. Dragging
-across the draft selects every chip it covers, and Ctrl+A selects every chip;
-clicking blank space or ordinary text clears the selection. Ctrl+C on a
-click-selected chip copies the chip (Ctrl+V in the composer pastes it back);
-Ctrl+C on a text selection copies the text with each covered chip expanded to
-its element's HTML snippet, so pasting anywhere yields the snippet.
+In the composer the highlight follows the caret and the selection: a caret
+beside a chip highlights it, a drag highlights every chip it covers, Ctrl+A
+highlights every chip, and clicking blank space or leaving the composer clears
+it. Ctrl+C on a caret chip copies the chip (Ctrl+V in the composer pastes it
+back); Ctrl+C on a text selection copies the text with each covered chip
+expanded to its element's HTML snippet, so pasting anywhere yields the snippet.
 The toolbar has no public extension slot, so the control is injected next to the
 shipped external-open action; it follows every Browser tab.
 

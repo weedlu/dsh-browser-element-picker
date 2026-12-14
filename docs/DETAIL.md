@@ -38,14 +38,16 @@ untouched, and the change request is written after the chip.
 
 ## Selecting and copying chips
 
-- **Click** an element chip to select and highlight it. Click selection is
-  exclusive: clicking another chip moves the selection to that chip, and
-  clicking the same chip again clears it.
-- **Drag** across the draft: every element chip the selection range covers is
-  selected and highlighted.
-- **Ctrl+A** selects the whole draft and highlights every element chip.
-- Clicking blank space or ordinary text clears the whole selection.
-- After a drag or Ctrl+A, clicking a chip selects only that chip.
+The highlight follows the composer's caret and selection; there is no separate
+chip state:
+
+- A **text selection** highlights every element chip its range covers, while
+  dragging and after the mouse is released.
+- **Ctrl+A** highlights every element chip in the draft.
+- A **caret beside a chip** (click it, or move the caret onto it) highlights
+  that chip; moving the caret to another chip moves the highlight, and clicking
+  blank space or ordinary text clears it.
+- Losing the composer's focus clears the highlight.
 
 **Ctrl+C** copies the selection in one of two forms. With a **click-selected
 chip** it copies the chip itself: the private clipboard entry re-creates the

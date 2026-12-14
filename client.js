@@ -226,6 +226,8 @@ window.__ModuleLoader__.load({
     const PICK_SUFFIX = '</element-pick>';
     /** Private clipboard type that carries one element chip across copy/paste. */
     const CLIP_MIME = 'application/x-dsh-element-pick+json';
+    /** Copy stamp on a chip host, so a cloned selection carries what to expand. */
+    const COPY_ATTR = 'data-element-pick-copy';
 
     function chipLabel(result) {
       const title = String((result.page && result.page.title) || '').trim();
@@ -396,39 +398,17 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * Selected draft text and HTML for an ordinary text selection. The chip
-     * label never joins the selection (`user-select: none`), so each chip the
-     * range covers is re-expanded to its element's HTML snippet in place.
-     * @returns undefined when the range covers no reference chip at all.
+     * Selected draft text and its HTML for an ordinary text selection. The chip
+     * label never joins the selection (`user-select: none`), so each covered
+     * chip is re-expanded from the copy stamp it carries.
+     * @returns undefined when the selection covers no stamped reference chip.
      */
-    function selectionContent(range, root, snapshot) {
-      const occurrences = snapshot.occurrences || [];
-      const chips = chipElements(root);
-      if (chips.length !== occurrences.length) return undefined;
+    function selectionContent(range) {
       const fragment = range.cloneContents();
       const cloned = Array.prototype.slice.call(fragment.querySelectorAll('[data-composer-chip]'));
       if (cloned.length === 0) return undefined;
-      // Pair each cloned chip with its occurrence. The DOM order is draft order;
-      // the visible text disambiguates a chip that only touches the range
-      // boundary (cloneContents leaves it out while intersectsNode reports it).
-      const snippets = [];
-      let cursor = 0;
-      for (const clone of cloned) {
-        const label = chipTextKey(clone.textContent);
-        let found = -1;
-        for (let index = cursor; index < occurrences.length; index += 1) {
-          const occurrence = occurrences[index];
-          if (label === ''
-            || chipTextKey(occurrence.clipboardText) === label
-            || chipTextKey(occurrence.label) === label) {
-            found = index;
-            break;
-          }
-        }
-        if (found < 0) return undefined;
-        snippets.push(chipSnippet(occurrences[found]));
-        cursor = found + 1;
-      }
+      const snippets = cloned.map((clone) => clone.getAttribute(COPY_ATTR) || '');
+      if (!snippets.some((snippet) => snippet !== '')) return undefined;
       const text = [];
       const html = [];
       const walk = (node) => {
@@ -447,8 +427,9 @@ window.__ModuleLoader__.load({
         }
         const chipIndex = cloned.indexOf(node);
         if (chipIndex >= 0) {
-          text.push(snippets[chipIndex]);
-          html.push(snippets[chipIndex]);
+          const snippet = snippets[chipIndex] !== '' ? snippets[chipIndex] : chipTextKey(node.textContent);
+          text.push(snippet);
+          html.push(snippet);
           return;
         }
         if (node.tagName === 'BR') {
@@ -497,54 +478,6 @@ window.__ModuleLoader__.load({
       }
       const start = target.offset - shift;
       return [start, start + 1];
-    }
-
-    /**
-     * The element chip the composer gesture addresses. A text selection counts
-     * the chips its range intersects (the chip body is `user-select: none`, so
-     * its label never joins the selected text); a collapsed caret counts the
-     * chip it sits against, so clicking a chip and pressing Ctrl+C works.
-     * Anything ambiguous declines and leaves the native copy alone.
-     * @param input - the session input facade.
-     * @param inputActions - stable composer face publishing the caret.
-     */
-    function selectedElementChip(input, inputActions) {
-      const selection = window.getSelection();
-      const root = composerRootFor(selection === null ? undefined : selection.anchorNode);
-      if (root === null) return undefined;
-      const snapshot = input.state.getSnapshot();
-      const occurrences = snapshot.occurrences || [];
-      const chips = chipElements(root);
-      if (chips.length !== occurrences.length) return undefined;
-      const candidates = [];
-      if (selection !== null && !selection.isCollapsed && selection.rangeCount > 0) {
-        const range = selection.getRangeAt(0);
-        for (let index = 0; index < chips.length; index += 1) {
-          if (range.intersectsNode(chips[index])) candidates.push(index);
-        }
-        if (candidates.length === 0) {
-          const text = chipTextKey(selection.toString());
-          if (text === '') return undefined;
-          for (let index = 0; index < occurrences.length; index += 1) {
-            if (chipTextKey(occurrences[index].clipboardText) === text
-              || chipTextKey(occurrences[index].label) === text) candidates.push(index);
-          }
-        }
-      } else if (inputActions && typeof inputActions.captureInsertion === 'function') {
-        const span = inputActions.captureInsertion();
-        if (span === undefined) return undefined;
-        for (let index = 0; index < occurrences.length; index += 1) {
-          const [start, end] = detectRangeOf(occurrences, occurrences[index]);
-          if (span.start >= start && span.start <= end) candidates.push(index);
-        }
-      }
-      if (candidates.length === 0) return undefined;
-      const picked = candidates
-        .map((index) => occurrences[index])
-        .filter((occurrence) => typeof occurrence.ref === 'string' && occurrence.ref.startsWith(PICK_PREFIX));
-      if (picked.length === 0) return undefined;
-      const distinct = new Set(picked.map((occurrence) => occurrence.ref));
-      return distinct.size === 1 ? picked[0] : undefined;
     }
 
     function pickElement(webview, hint, signal) {
@@ -686,11 +619,8 @@ window.__ModuleLoader__.load({
         // props, so one invisible overlay entry hands `inputActions` to the
         // document-level handlers below.
         const composerBridge = { current: undefined };
-
-        // Selected element chips, keyed by their host element: clicking one
-        // toggles it, Ctrl+A selects every element chip in the draft.
-        const chipSelection = new Set();
         const SELECTED_ATTR = 'data-element-pick-selected';
+        const highlighted = new Set();
 
         const composerInput = () => {
           const entry = composerBridge.current;
@@ -704,61 +634,94 @@ window.__ModuleLoader__.load({
           }
         };
 
-        /** The occurrence behind one chip element, by draft order. */
-        const chipOccurrence = (element) => {
-          const root = element.closest('[data-composer-input]');
-          if (root === null) return undefined;
+        /** The composer editor that currently owns focus, if any. */
+        const focusedRoot = () => {
+          const element = document.activeElement;
+          if (element === null || typeof element.closest !== 'function') return null;
+          return element.closest('[data-composer-input]');
+        };
+
+        /** Highlight exactly these chip elements; everything else loses the mark. */
+        const paint = (elements) => {
+          const next = new Set(elements);
+          for (const element of highlighted) {
+            if (!next.has(element)) element.removeAttribute(SELECTED_ATTR);
+          }
+          for (const element of next) element.setAttribute(SELECTED_ATTR, 'true');
+          highlighted.clear();
+          for (const element of next) highlighted.add(element);
+        };
+
+        /**
+         * Stamp every chip with what a copy should expand it to: the picked
+         * element's own HTML for our chips, the clipboard text for other
+         * references. The stamp survives cloneContents, so copying a text
+         * selection never depends on the live occurrence list.
+         */
+        const stampChips = (chips, occurrences) => {
+          for (let index = 0; index < chips.length; index += 1) {
+            const occurrence = occurrences[index];
+            if (occurrence === undefined) continue;
+            const snippet = typeof occurrence.ref === 'string' && occurrence.ref.startsWith(PICK_PREFIX)
+              ? chipSnippet(occurrence)
+              : String(occurrence.clipboardText || occurrence.label || '');
+            if (chips[index].getAttribute(COPY_ATTR) !== snippet) chips[index].setAttribute(COPY_ATTR, snippet);
+          }
+        };
+
+        /** The one chip the collapsed caret sits against, if any. */
+        const chipAtCaret = (chips, occurrences, caret) => {
+          const after = [];
+          const before = [];
+          for (let index = 0; index < chips.length; index += 1) {
+            const [start, end] = detectRangeOf(occurrences, occurrences[index]);
+            if (caret.start === end) after.push(chips[index]);
+            else if (caret.start === start) before.push(chips[index]);
+          }
+          if (after.length > 0) return after[after.length - 1];
+          return before.length > 0 ? before[0] : null;
+        };
+
+        /**
+         * Recompute the highlight from the live selection — the selection IS the
+         * state: a caret beside a chip selects it, a range highlights every chip
+         * it covers, and no composer focus clears everything.
+         */
+        const refreshChips = () => {
+          const root = focusedRoot();
           const live = composerInput();
-          if (!live) return undefined;
+          if (root === null || !live) {
+            paint([]);
+            return;
+          }
           const occurrences = live.input.state.getSnapshot().occurrences || [];
           const chips = chipElements(root);
-          const index = chips.indexOf(element);
-          if (index < 0 || chips.length !== occurrences.length) return undefined;
-          return occurrences[index];
-        };
-
-        const isElementChip = (element) => {
-          const occurrence = chipOccurrence(element);
-          return occurrence !== undefined
-            && typeof occurrence.ref === 'string' && occurrence.ref.startsWith(PICK_PREFIX);
-        };
-
-        const paintChip = (element, selected) => {
-          if (selected) {
-            chipSelection.add(element);
-            element.setAttribute(SELECTED_ATTR, 'true');
-          } else {
-            chipSelection.delete(element);
-            element.removeAttribute(SELECTED_ATTR);
+          if (chips.length !== occurrences.length) {
+            paint([]);
+            return;
           }
-        };
-
-        const clearChipSelection = () => {
-          for (const element of chipSelection) element.removeAttribute(SELECTED_ATTR);
-          chipSelection.clear();
-        };
-
-        const selectAllChips = (root) => {
-          for (const chip of chipElements(root)) {
-            if (isElementChip(chip)) paintChip(chip, true);
+          stampChips(chips, occurrences);
+          const selection = window.getSelection();
+          if (selection === null || selection.rangeCount === 0) {
+            paint([]);
+            return;
           }
+          if (!selection.isCollapsed) {
+            const range = selection.getRangeAt(0);
+            paint(chips.filter((chip) => range.intersectsNode(chip)));
+            return;
+          }
+          const caret = live.entry.inputActions.captureInsertion();
+          if (!caret) {
+            paint([]);
+            return;
+          }
+          const chip = chipAtCaret(chips, occurrences, caret);
+          paint(chip === null ? [] : [chip]);
         };
 
-        /** Selected chips in draft order; stale elements drop out. */
-        const selectedChips = () => {
-          const items = [];
-          for (const element of chipSelection) {
-            if (!element.isConnected) {
-              chipSelection.delete(element);
-              continue;
-            }
-            const occurrence = chipOccurrence(element);
-            if (occurrence === undefined) continue;
-            if (typeof occurrence.ref !== 'string' || !occurrence.ref.startsWith(PICK_PREFIX)) continue;
-            items.push(occurrence);
-          }
-          items.sort((left, right) => left.offset - right.offset);
-          return items;
+        const scheduleRefresh = () => {
+          window.setTimeout(refreshChips, 0);
         };
 
         const ComposerBridge = (props) => {
@@ -771,7 +734,7 @@ window.__ModuleLoader__.load({
               if (composerBridge.current && composerBridge.current.inputActions === inputActions) {
                 composerBridge.current = undefined;
               }
-              clearChipSelection();
+              paint([]);
             };
           }, [sessionId, inputActions]);
           return null;
@@ -781,131 +744,62 @@ window.__ModuleLoader__.load({
           name: 'conversation.input.overlay', id: 'element-pick-clipboard', order: 60,
         }, ComposerBridge)), 'browser-element-picker: composer bridge');
 
-        const onComposerClick = (event) => {
-          // A click that ends a mouse drag must not clear the drag's highlight:
-          // while a non-collapsed selection exists inside the composer, the
-          // range owns the chip state.
-          const currentSelection = window.getSelection();
-          if (currentSelection !== null && !currentSelection.isCollapsed && currentSelection.rangeCount > 0
-            && composerRootFor(currentSelection.anchorNode) !== null) {
-            return;
-          }
-          const target = event.target;
-          const element = target === null ? null : (target.nodeType === 1 ? target : target.parentElement);
-          if (element === null) {
-            clearChipSelection();
-            return;
-          }
-          const root = element.closest('[data-composer-input]');
-          if (root === null) {
-            clearChipSelection();
-            return;
-          }
-          const chip = element.closest('[data-composer-chip]');
-          if (chip === null) {
-            clearChipSelection();
-            return;
-          }
-          if (!isElementChip(chip)) {
-            clearChipSelection();
-            return;
-          }
-          // Click selection is exclusive: clicking the sole selected chip again
-          // clears it, clicking any other chip selects only that chip.
-          if (chipSelection.size === 1 && chipSelection.has(chip)) {
-            paintChip(chip, false);
-            return;
-          }
-          clearChipSelection();
-          paintChip(chip, true);
-        };
-
-        /** A dragged text selection selects every element chip the range covers. */
-        const syncChipsFromSelection = () => {
-          const selection = window.getSelection();
-          if (selection === null || selection.isCollapsed || selection.rangeCount === 0) return;
-          const root = composerRootFor(selection.anchorNode);
-          if (root === null) {
-            clearChipSelection();
-            return;
-          }
-          const live = composerInput();
-          if (!live) return;
-          const occurrences = live.input.state.getSnapshot().occurrences || [];
-          const chips = chipElements(root);
-          if (chips.length !== occurrences.length) return;
-          const range = selection.getRangeAt(0);
-          const selected = [];
-          for (let index = 0; index < chips.length; index += 1) {
-            if (range.intersectsNode(chips[index])) selected.push(chips[index]);
-          }
-          clearChipSelection();
-          for (const chip of selected) {
-            if (isElementChip(chip)) paintChip(chip, true);
-          }
+        const onComposerClick = () => {
+          // The editor rewrites the caret while handling the click; read it after.
+          scheduleRefresh();
         };
 
         const onSelectionChange = () => {
-          syncChipsFromSelection();
+          refreshChips();
         };
 
-        /** The mouseup of a drag re-syncs once the selection has settled. */
-        const onComposerMouseUp = (event) => {
-          const target = event.target;
-          const element = target === null ? null : (target.nodeType === 1 ? target : target.parentElement);
-          if (element === null || element.closest('[data-composer-input]') === null) return;
-          window.setTimeout(syncChipsFromSelection, 0);
+        const onComposerMouseUp = () => {
+          scheduleRefresh();
         };
 
-        const onComposerKeyDown = (event) => {
-          if (event.key !== 'a' && event.key !== 'A') return;
-          if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
-          const target = event.target;
-          const element = target === null ? null : (target.nodeType === 1 ? target : target.parentElement);
-          if (element === null) return;
-          const root = element.closest('[data-composer-input]');
-          if (root === null) return;
-          // The native select-all runs first; the chips then follow it.
-          window.setTimeout(() => {
-            if (root.isConnected) selectAllChips(root);
-          }, 0);
+        const onComposerKeyUp = () => {
+          scheduleRefresh();
+        };
+
+        const onComposerFocusOut = () => {
+          scheduleRefresh();
         };
 
         const onChipCopy = (event) => {
           const data = event.clipboardData;
           if (!data) return;
-          const target = event.target;
-          const element = target === null ? null : (target.nodeType === 1 ? target : target.parentElement);
-          if (element === null || !element.closest('[data-composer-input]')) return;
+          const root = focusedRoot();
+          if (root === null) return;
           const live = composerInput();
           if (!live) return;
           const selection = window.getSelection();
-          const root = composerRootFor(selection === null ? undefined : selection.anchorNode);
-          const range = selection !== null && !selection.isCollapsed && selection.rangeCount > 0
-            && root !== null && root.contains(selection.anchorNode)
-            ? selection.getRangeAt(0)
-            : null;
-          if (range !== null) {
+          if (selection === null || selection.rangeCount === 0) return;
+          const occurrences = live.input.state.getSnapshot().occurrences || [];
+          const chips = chipElements(root);
+          if (!selection.isCollapsed) {
             // A text selection (drag / Ctrl+A) copies as its HTML fragment
             // everywhere, including another composer: no chip payload rides it.
-            const content = selectionContent(range, root, live.input.state.getSnapshot());
+            if (chips.length === occurrences.length) stampChips(chips, occurrences);
+            const content = selectionContent(selection.getRangeAt(0));
             if (content === undefined) return;
             event.preventDefault();
             data.setData('text/plain', content.text);
             data.setData('text/html', content.html);
             return;
           }
-          let chips = selectedChips();
-          if (chips.length === 0) {
-            const occurrence = selectedElementChip(live.input, live.entry.inputActions);
-            if (occurrence === undefined) return;
-            chips = [occurrence];
-          }
-          const snippets = chips.map(chipSnippet);
+          if (chips.length !== occurrences.length) return;
+          const caret = live.entry.inputActions.captureInsertion();
+          if (!caret) return;
+          const chip = chipAtCaret(chips, occurrences, caret);
+          if (chip === null) return;
+          const occurrence = occurrences[chips.indexOf(chip)];
+          if (occurrence === undefined) return;
+          if (typeof occurrence.ref !== 'string' || !occurrence.ref.startsWith(PICK_PREFIX)) return;
+          const snippet = chipSnippet(occurrence);
           event.preventDefault();
-          data.setData('text/plain', snippets.join('\n'));
-          data.setData('text/html', snippets.join('\n'));
-          data.setData(CLIP_MIME, JSON.stringify(chipClipPayload(chips)));
+          data.setData('text/plain', snippet);
+          data.setData('text/html', snippet);
+          data.setData(CLIP_MIME, JSON.stringify(chipClipPayload([occurrence])));
         };
 
         const onChipPaste = (event) => {
@@ -954,17 +848,19 @@ window.__ModuleLoader__.load({
           document.addEventListener('copy', onChipCopy, true);
           document.addEventListener('paste', onChipPaste, true);
           document.addEventListener('click', onComposerClick, true);
-          document.addEventListener('keydown', onComposerKeyDown, true);
+          document.addEventListener('keyup', onComposerKeyUp, true);
           document.addEventListener('selectionchange', onSelectionChange, true);
           document.addEventListener('mouseup', onComposerMouseUp, true);
+          document.addEventListener('focusout', onComposerFocusOut, true);
           return () => {
             document.removeEventListener('copy', onChipCopy, true);
             document.removeEventListener('paste', onChipPaste, true);
             document.removeEventListener('click', onComposerClick, true);
-            document.removeEventListener('keydown', onComposerKeyDown, true);
+            document.removeEventListener('keyup', onComposerKeyUp, true);
             document.removeEventListener('selectionchange', onSelectionChange, true);
             document.removeEventListener('mouseup', onComposerMouseUp, true);
-            clearChipSelection();
+            document.removeEventListener('focusout', onComposerFocusOut, true);
+            paint([]);
           };
         }, 'browser-element-picker: chip clipboard');
 
