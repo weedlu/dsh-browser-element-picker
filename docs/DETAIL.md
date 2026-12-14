@@ -47,13 +47,15 @@ untouched, and the change request is written after the chip.
 - Clicking blank space or ordinary text clears the whole selection.
 - After a drag or Ctrl+A, clicking a chip selects only that chip.
 
-**Ctrl+C** copies the selected chips. In the composer, **Ctrl+V** inserts them
-as chips again, in this or another Session. Everywhere else — Notepad, a chat,
-an editor — the same copy reads as the picked elements' HTML snippets: `text/html`
-holds the markup and `text/plain` the snippet text. A text selection that covers
-chips also expands those chips to their HTML snippet in the copied text, so the
-page content survives outside the composer. **Ctrl+X** keeps the native behavior:
-the chip is removed and only the plain projection is copied.
+**Ctrl+C** copies the selection in one of two forms. With a **click-selected
+chip** it copies the chip itself: the private clipboard entry re-creates the
+chip when pasted back into the composer (any Session), while `text/html` and
+`text/plain` carry the element's HTML snippet for other applications. With a
+**text selection** (drag or Ctrl+A) it copies text: the covered chips expand to
+their element HTML snippets in both `text/plain` and `text/html`, and no chip
+entry is written — so pasting it anywhere, including the composer, yields the
+snippet rather than a chip. **Ctrl+X** keeps the native behavior: the chip is
+removed and only the plain projection is copied.
 
 The chip body is `user-select: none`, so its label never joins a text selection;
 the highlighted chip state carries the selection instead.

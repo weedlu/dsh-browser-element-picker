@@ -10,9 +10,10 @@ Hover to highlight, click to pick, Esc or a second crosshair click to cancel.
 In the composer, click an element chip to select and highlight it — click
 selection is exclusive, and clicking the same chip again clears it. Dragging
 across the draft selects every chip it covers, and Ctrl+A selects every chip;
-clicking blank space or ordinary text clears the selection. Ctrl+C copies the
-selected chips: Ctrl+V in the composer pastes them as chips again, while any
-other application receives the picked elements as HTML snippets.
+clicking blank space or ordinary text clears the selection. Ctrl+C on a
+click-selected chip copies the chip (Ctrl+V in the composer pastes it back);
+Ctrl+C on a text selection copies the text with each covered chip expanded to
+its element's HTML snippet, so pasting anywhere yields the snippet.
 The toolbar has no public extension slot, so the control is injected next to the
 shipped external-open action; it follows every Browser tab.
 
