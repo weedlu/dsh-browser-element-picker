@@ -741,7 +741,9 @@ window.__ModuleLoader__.load({
             chips = [occurrence];
           }
           event.preventDefault();
-          data.setData('text/plain', chips.map((chip) => chip.clipboardText).join(' '));
+          // In the composer the private entry keeps the chip; every other app
+          // reads text/plain, which therefore carries the full descriptor.
+          data.setData('text/plain', chips.map((chip) => chip.ref).join('\n\n'));
           data.setData(CLIP_MIME, JSON.stringify(chipClipPayload(chips)));
         };
 

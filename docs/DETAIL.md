@@ -40,9 +40,11 @@ untouched, and the change request is written after the chip.
 
 Click an element chip to select it — it highlights — and click it again to
 deselect. **Ctrl+A** in the composer selects the whole draft and every element
-chip with it. **Ctrl+C** copies the selected chips: a single chip travels as
-its descriptor in the private clipboard entry, several chips travel together,
-and the plain-text projection stays their labels. **Ctrl+V** in the composer
+chip with it. **Ctrl+C** copies the selected chips: a single chip travels as its
+descriptor in the private clipboard entry, several chips travel together, and
+the plain-text projection carries the full descriptor(s) as well — so pasting
+into another application (Notepad, a chat, an editor) keeps the page content,
+while pasting into the composer still yields chips. **Ctrl+V** in the composer
 inserts the copied chips at the caret, in this or another Session, so a
 descriptor can be reused without picking the element again.
 
