@@ -36,28 +36,27 @@ untouched, and the change request is written after the chip.
 4. The composer gets the element chip. Type what should change after it, then
    send; the sent message carries the descriptor.
 
-## Copy and paste
+## Selecting and copying chips
 
-Click an element chip to select it — it highlights — and click it again to
-deselect. **Ctrl+C** with a selected chip copies the chip: the private clipboard
-entry keeps the descriptor for the composer, while `text/plain` carries the full
-descriptor and `text/html` the element's own HTML snippet, so pasting into
-another application (Notepad, a chat, an editor) keeps the page content.
-**Ctrl+V** in the composer inserts the copied chips at the caret, in this or
-another Session, so a descriptor can be reused without picking the element again.
+- **Click** an element chip to select and highlight it. Click selection is
+  exclusive: clicking another chip moves the selection to that chip, and
+  clicking the same chip again clears it.
+- **Drag** across the draft: every element chip the selection range covers is
+  selected and highlighted.
+- **Ctrl+A** selects the whole draft and highlights every element chip.
+- Clicking blank space or ordinary text clears the whole selection.
+- After a drag or Ctrl+A, clicking a chip selects only that chip.
 
-A normal text selection behaves like a text selection even when it covers chips:
-**Ctrl+A** selects the whole draft, and **Ctrl+C** then copies the selected text
-with each chip re-expanded to its element's HTML snippet — into `text/plain` and
-`text/html` — instead of chip data, so pasting it anywhere (including the
-composer) yields the snippet, not a chip. The chips the range covers are
-highlighted by Ctrl+A for that selection; clicking into the text clears the chip
-state.
+**Ctrl+C** copies the selected chips. In the composer, **Ctrl+V** inserts them
+as chips again, in this or another Session. Everywhere else — Notepad, a chat,
+an editor — the same copy reads as the picked elements' HTML snippets: `text/html`
+holds the markup and `text/plain` the snippet text. A text selection that covers
+chips also expands those chips to their HTML snippet in the copied text, so the
+page content survives outside the composer. **Ctrl+X** keeps the native behavior:
+the chip is removed and only the plain projection is copied.
 
-The chip body is `user-select: none`, so its label never joins a text selection
-and the chip state versus the text selection decides which form the copy takes.
-**Ctrl+X** keeps the native behavior: the chip is removed and only the plain
-projection is copied.
+The chip body is `user-select: none`, so its label never joins a text selection;
+the highlighted chip state carries the selection instead.
 
 ## Limits
 
