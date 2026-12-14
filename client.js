@@ -352,6 +352,34 @@ window.__ModuleLoader__.load({
       return String(value || '').trim().replace(/^@/, '');
     }
 
+    /** Clipboard payload for one or more element chips. */
+    function chipClipPayload(chips) {
+      const items = chips.map((chip) => ({
+        source: CHIP_SOURCE,
+        ref: chip.ref,
+        label: chip.label,
+        clipboardText: chip.clipboardText,
+      }));
+      return items.length === 1 ? items[0] : { v: 2, chips: items };
+    }
+
+    /** Element chips from one parsed clipboard payload (v1 object or v2 array). */
+    function chipClipItems(parsed) {
+      if (!parsed || typeof parsed !== 'object') return [];
+      const list = Array.isArray(parsed.chips) ? parsed.chips : [parsed];
+      const items = [];
+      for (const entry of list) {
+        if (!entry || typeof entry !== 'object') continue;
+        if (typeof entry.ref !== 'string' || !entry.ref.startsWith(PICK_PREFIX)) continue;
+        const label = typeof entry.label === 'string' ? entry.label : '';
+        const clipboardText = typeof entry.clipboardText === 'string' && entry.clipboardText !== ''
+          ? entry.clipboardText
+          : label;
+        items.push({ ref: entry.ref, label, clipboardText });
+      }
+      return items;
+    }
+
     /** The mounted composer editor around a node, or the only one on screen. */
     function composerRootFor(node) {
       const roots = Array.prototype.slice.call(document.querySelectorAll('[data-composer-input]'));
@@ -503,6 +531,9 @@ window.__ModuleLoader__.load({
         'background:var(--dsw-alias-interactive-bg-hover);}}',
         '.dsh-browser-element-picker[data-picking="true"]{color:var(--dsw-alias-accent);}',
         '.dsh-browser-element-picker svg{display:block;}',
+        '[data-element-pick-selected="true"]{border-radius:var(--dsw-radius-sm);',
+        'background:var(--dsw-alias-bg-document-selection);',
+        'box-shadow:inset 0 0 0 1px var(--dsw-alias-border-selected);}',
       ].join('');
       document.head.appendChild(style);
       return style;
@@ -559,31 +590,17 @@ window.__ModuleLoader__.load({
           return { sessionId, scope, input: ctx.conversation.input.for(scope) };
         };
 
-        /* ---- chip clipboard: Ctrl+C carries the payload, Ctrl+V mints the chip ---- */
+        /* ---- chip selection and clipboard ---- */
 
         // The composer's public input face publishes the caret only through slot
         // props, so one invisible overlay entry hands `inputActions` to the
-        // document-level copy/paste handlers.
+        // document-level handlers below.
         const composerBridge = { current: undefined };
 
-        const ComposerBridge = (props) => {
-          const sessionId = props && props.sessionId;
-          const inputActions = props && props.inputActions;
-          React.useEffect(() => {
-            if (!sessionId || !inputActions) return undefined;
-            composerBridge.current = { sessionId, inputActions };
-            return () => {
-              if (composerBridge.current && composerBridge.current.inputActions === inputActions) {
-                composerBridge.current = undefined;
-              }
-            };
-          }, [sessionId, inputActions]);
-          return null;
-        };
-
-        ctx.effect(() => ctx.slots.inject('conversation.input.overlay', () => ctx.slots.register({
-          name: 'conversation.input.overlay', id: 'element-pick-clipboard', order: 60,
-        }, ComposerBridge)), 'browser-element-picker: composer bridge');
+        // Selected element chips, keyed by their host element: clicking one
+        // toggles it, Ctrl+A selects every element chip in the draft.
+        const chipSelection = new Set();
+        const SELECTED_ATTR = 'data-element-pick-selected';
 
         const composerInput = () => {
           const entry = composerBridge.current;
@@ -597,6 +614,118 @@ window.__ModuleLoader__.load({
           }
         };
 
+        /** The occurrence behind one chip element, by draft order. */
+        const chipOccurrence = (element) => {
+          const root = element.closest('[data-composer-input]');
+          if (root === null) return undefined;
+          const live = composerInput();
+          if (!live) return undefined;
+          const occurrences = live.input.state.getSnapshot().occurrences || [];
+          const chips = chipElements(root);
+          const index = chips.indexOf(element);
+          if (index < 0 || chips.length !== occurrences.length) return undefined;
+          return occurrences[index];
+        };
+
+        const isElementChip = (element) => {
+          const occurrence = chipOccurrence(element);
+          return occurrence !== undefined
+            && typeof occurrence.ref === 'string' && occurrence.ref.startsWith(PICK_PREFIX);
+        };
+
+        const paintChip = (element, selected) => {
+          if (selected) {
+            chipSelection.add(element);
+            element.setAttribute(SELECTED_ATTR, 'true');
+          } else {
+            chipSelection.delete(element);
+            element.removeAttribute(SELECTED_ATTR);
+          }
+        };
+
+        const clearChipSelection = () => {
+          for (const element of chipSelection) element.removeAttribute(SELECTED_ATTR);
+          chipSelection.clear();
+        };
+
+        const selectAllChips = (root) => {
+          for (const chip of chipElements(root)) {
+            if (isElementChip(chip)) paintChip(chip, true);
+          }
+        };
+
+        /** Selected chips in draft order; stale elements drop out. */
+        const selectedChips = () => {
+          const items = [];
+          for (const element of chipSelection) {
+            if (!element.isConnected) {
+              chipSelection.delete(element);
+              continue;
+            }
+            const occurrence = chipOccurrence(element);
+            if (occurrence === undefined) continue;
+            if (typeof occurrence.ref !== 'string' || !occurrence.ref.startsWith(PICK_PREFIX)) continue;
+            items.push(occurrence);
+          }
+          items.sort((left, right) => left.offset - right.offset);
+          return items;
+        };
+
+        const ComposerBridge = (props) => {
+          const sessionId = props && props.sessionId;
+          const inputActions = props && props.inputActions;
+          React.useEffect(() => {
+            if (!sessionId || !inputActions) return undefined;
+            composerBridge.current = { sessionId, inputActions };
+            return () => {
+              if (composerBridge.current && composerBridge.current.inputActions === inputActions) {
+                composerBridge.current = undefined;
+              }
+              clearChipSelection();
+            };
+          }, [sessionId, inputActions]);
+          return null;
+        };
+
+        ctx.effect(() => ctx.slots.inject('conversation.input.overlay', () => ctx.slots.register({
+          name: 'conversation.input.overlay', id: 'element-pick-clipboard', order: 60,
+        }, ComposerBridge)), 'browser-element-picker: composer bridge');
+
+        const onComposerClick = (event) => {
+          const target = event.target;
+          const element = target === null ? null : (target.nodeType === 1 ? target : target.parentElement);
+          if (element === null) {
+            clearChipSelection();
+            return;
+          }
+          const root = element.closest('[data-composer-input]');
+          if (root === null) {
+            clearChipSelection();
+            return;
+          }
+          const chip = element.closest('[data-composer-chip]');
+          if (chip === null) {
+            clearChipSelection();
+            return;
+          }
+          if (!isElementChip(chip)) return;
+          paintChip(chip, !chipSelection.has(chip));
+        };
+
+        const onComposerKeyDown = (event) => {
+          if (event.key !== 'a' && event.key !== 'A') return;
+          if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
+          const target = event.target;
+          const element = target === null ? null : (target.nodeType === 1 ? target : target.parentElement);
+          if (element === null) return;
+          const root = element.closest('[data-composer-input]');
+          if (root === null) return;
+          // The native select-all runs first; the chips then follow it.
+          window.setTimeout(() => {
+            if (root.isConnected) selectAllChips(root);
+          }, 0);
+        };
+
         const onChipCopy = (event) => {
           const data = event.clipboardData;
           if (!data) return;
@@ -605,16 +734,15 @@ window.__ModuleLoader__.load({
           if (element === null || !element.closest('[data-composer-input]')) return;
           const live = composerInput();
           if (!live) return;
-          const occurrence = selectedElementChip(live.input, live.entry.inputActions);
-          if (!occurrence) return;
+          let chips = selectedChips();
+          if (chips.length === 0) {
+            const occurrence = selectedElementChip(live.input, live.entry.inputActions);
+            if (occurrence === undefined) return;
+            chips = [occurrence];
+          }
           event.preventDefault();
-          data.setData('text/plain', occurrence.clipboardText);
-          data.setData(CLIP_MIME, JSON.stringify({
-            source: CHIP_SOURCE,
-            ref: occurrence.ref,
-            label: occurrence.label,
-            clipboardText: occurrence.clipboardText,
-          }));
+          data.setData('text/plain', chips.map((chip) => chip.clipboardText).join(' '));
+          data.setData(CLIP_MIME, JSON.stringify(chipClipPayload(chips)));
         };
 
         const onChipPaste = (event) => {
@@ -629,34 +757,47 @@ window.__ModuleLoader__.load({
           if (!live) return;
           const snapshot = live.input.state.getSnapshot();
           if (snapshot.phase !== 'plain' && snapshot.phase !== 'claimed') return;
-          let chip;
+          let parsed;
           try {
-            chip = JSON.parse(raw);
+            parsed = JSON.parse(raw);
           } catch (error) {
             return;
           }
-          if (!chip || typeof chip.ref !== 'string' || !chip.ref.startsWith(PICK_PREFIX)) return;
-          const span = live.entry.inputActions.captureInsertion();
+          const items = chipClipItems(parsed);
+          if (items.length === 0) return;
+          let span = live.entry.inputActions.captureInsertion();
           if (!span) return;
           event.preventDefault();
           event.stopPropagation();
-          const label = typeof chip.label === 'string' ? chip.label : '';
-          const clipboardText = typeof chip.clipboardText === 'string' && chip.clipboardText !== ''
-            ? chip.clipboardText
-            : label;
-          const inserted = live.input.insertReference(
-            { source: CHIP_SOURCE, ref: chip.ref, label, clipboardText },
-            span,
-          );
-          if (!inserted) live.entry.inputActions.insertText(clipboardText || label, span);
+          let placed = 0;
+          for (const item of items) {
+            const before = span.draftRev;
+            const inserted = live.input.insertReference(
+              { source: CHIP_SOURCE, ref: item.ref, label: item.label, clipboardText: item.clipboardText },
+              span,
+            );
+            if (!inserted) {
+              if (placed === 0) live.entry.inputActions.insertText(item.clipboardText || item.label, span);
+              break;
+            }
+            placed += 1;
+            const next = live.entry.inputActions.captureInsertion();
+            span = next !== undefined && next.draftRev !== before ? next : undefined;
+            if (span === undefined) break;
+          }
         };
 
         ctx.effect(() => {
           document.addEventListener('copy', onChipCopy, true);
           document.addEventListener('paste', onChipPaste, true);
+          document.addEventListener('click', onComposerClick, true);
+          document.addEventListener('keydown', onComposerKeyDown, true);
           return () => {
             document.removeEventListener('copy', onChipCopy, true);
             document.removeEventListener('paste', onChipPaste, true);
+            document.removeEventListener('click', onComposerClick, true);
+            document.removeEventListener('keydown', onComposerKeyDown, true);
+            clearChipSelection();
           };
         }, 'browser-element-picker: chip clipboard');
 

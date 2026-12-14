@@ -7,9 +7,9 @@ element's page, CSS selector, attributes, and HTML, so the agent gets the exact
 element context while the draft stays a single short chip.
 
 Hover to highlight, click to pick, Esc or a second crosshair click to cancel.
-The chip's label is not selectable: copy the chip by clicking beside it (or
-dragging a selection across it) and pressing Ctrl+C, then Ctrl+V in the composer
-to mint the same chip again, in this or another Session.
+In the composer, click an element chip to select it (highlighted), click again
+to deselect, or press Ctrl+A to select every chip. Ctrl+C copies the selected
+chips and Ctrl+V pastes them back, in this or another Session.
 The toolbar has no public extension slot, so the control is injected next to the
 shipped external-open action; it follows every Browser tab.
 
