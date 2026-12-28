@@ -34,8 +34,10 @@ The package has no dependencies, no build step, and no install scripts.
 - **Git**: push the directory to a repository and have the recipient paste the
   repository URL.
 
-Requires DSH Desktop 0.2.x; the plugin injects next to the shipped Browser
-toolbar's **Open in system browser** action. After installation, refresh the
-GUI if the crosshair does not appear immediately.
+Requires DSH Desktop 0.2.2-rc.5+ (0.2.x), 0.3.0-rc.2+ (0.3.x), or 0.4.0-rc.1+
+(0.4.x) (`engines.dsh` is
+`>=0.2.2-rc.5 <0.3.0-0 || >=0.3.0-rc.2 <0.4.0-0 || ^0.4.0-rc.1`). The plugin
+injects next to the shipped Browser toolbar's **Open in system browser** action.
+After installation, refresh the GUI if the crosshair does not appear immediately.
 
 See [docs/DETAIL.md](docs/DETAIL.md) for inserted fields and limits.
